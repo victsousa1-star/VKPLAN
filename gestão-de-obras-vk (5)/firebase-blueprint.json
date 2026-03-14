@@ -1,0 +1,55 @@
+{
+  "entities": {
+    "Project": {
+      "title": "Project",
+      "description": "An construction project.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "locationId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "sharedWith": { "type": "object", "description": "Map of email to role (viewer/editor)" },
+        "sharedEmails": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["id", "name", "ownerId", "locationId"]
+    },
+    "Location": {
+      "title": "Location",
+      "description": "A construction site location.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "sharedWith": { "type": "object", "description": "Map of email to role (viewer/editor)" },
+        "sharedEmails": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["id", "name", "ownerId"]
+    },
+    "User": {
+      "title": "User",
+      "description": "A user of the application.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "user"] }
+      },
+      "required": ["email", "role"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "User" },
+      "description": "Collection of users and their roles."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "Project" },
+      "description": "Collection of construction projects."
+    },
+    "/locations/{locationId}": {
+      "schema": { "$ref": "Location" },
+      "description": "Collection of construction site locations."
+    }
+  }
+}

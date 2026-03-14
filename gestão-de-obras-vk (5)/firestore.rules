@@ -1,0 +1,105 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Fields:
+    //   - email: string (required)
+    //   - role: string (required, 'admin' | 'user')
+    //
+    // Collection: locations
+    // Fields:
+    //   - name: string (required)
+    //   - ownerId: string (required)
+    //   - sharedWith: map (optional) - email to role/permissions
+    //   - sharedEmails: list (optional) - list of emails for queries
+    //
+    // Collection: projects
+    // Fields:
+    //   - name: string (required)
+    //   - locationId: string (required)
+    //   - ownerId: string (required)
+    //   - sharedWith: map (optional)
+    //   - sharedEmails: list (optional)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(ownerId) {
+      return isAuthenticated() && request.auth.uid == ownerId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        (request.auth.token.email == "vict.sousa1@gmail.com" && request.auth.token.email_verified == true) ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
+      );
+    }
+
+    function isShared(data) {
+      return isAuthenticated() && (
+        (('sharedEmails' in data) && (request.auth.token.email in data.sharedEmails)) ||
+        (('sharedWith' in data) && (request.auth.token.email in data.sharedWith))
+      );
+    }
+
+    function isEditor(data) {
+      return isOwner(data.ownerId) || isAdmin() || (
+        isShared(data) && 
+        data.sharedWith is map && 
+        request.auth.token.email in data.sharedWith && 
+        (
+          (data.sharedWith[request.auth.token.email] is string && data.sharedWith[request.auth.token.email] == 'editor') ||
+          (data.sharedWith[request.auth.token.email] is map && data.sharedWith[request.auth.token.email].role == 'editor')
+        )
+      );
+    }
+
+    function isValidLocation(data) {
+      return data.keys().hasAll(['name', 'ownerId']) &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 200 &&
+             data.ownerId is string && data.ownerId.size() > 0;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll(['name', 'ownerId', 'locationId']) &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 200 &&
+             data.ownerId is string && data.ownerId.size() > 0 &&
+             data.locationId is string && data.locationId.size() > 0;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isAuthenticated() && (isOwner(userId) || isAdmin());
+      allow create: if isAuthenticated() && isOwner(userId) && request.resource.data.role == 'user';
+      allow update: if isAuthenticated() && (isAdmin() || (isOwner(userId) && request.resource.data.role == resource.data.role));
+    }
+
+    match /projects/{projectId} {
+      allow read: if isAuthenticated() && (isOwner(resource.data.ownerId) || isShared(resource.data) || isAdmin());
+      allow create: if isAuthenticated() && isValidProject(request.resource.data) && (isOwner(request.resource.data.ownerId) || isAdmin());
+      allow update: if isAuthenticated() && isValidProject(request.resource.data) && isEditor(resource.data);
+      allow delete: if isAuthenticated() && (isOwner(resource.data.ownerId) || isAdmin());
+    }
+
+    match /locations/{locationId} {
+      allow read: if isAuthenticated() && (isOwner(resource.data.ownerId) || isShared(resource.data) || isAdmin());
+      allow create: if isAuthenticated() && isValidLocation(request.resource.data) && (isOwner(request.resource.data.ownerId) || isAdmin());
+      allow update: if isAuthenticated() && isValidLocation(request.resource.data) && isEditor(resource.data);
+      allow delete: if isAuthenticated() && (isOwner(resource.data.ownerId) || isAdmin());
+    }
+  }
+}
